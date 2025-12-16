@@ -59,6 +59,76 @@ def retrieve_context(query: str):
     return serialized, retrieved_docs
 
 tools = [retrieve_context]
+
+# 🔍 关键检查：通义千问是否支持 tool calling？
+print("=" * 60)
+print("🔍 检查模型和工具绑定情况")
+print("=" * 60)
+
+# 1. 检查模型类型
+print(f"\n1. 模型类型: {type(model)}")
+print(f"   模型: {model}")
+
+# 2. 尝试绑定工具
+print(f"\n2. 尝试绑定工具...")
+model_with_tools = None
+try:
+    model_with_tools = model.bind_tools(tools)
+    print(f"   ✅ 绑定成功！")
+    print(f"   绑定后的模型: {type(model_with_tools)}")
+    
+    # 检查绑定后的模型是否有工具信息
+    if hasattr(model_with_tools, 'bound_tools'):
+        print(f"   绑定的工具: {model_with_tools.bound_tools}")
+    elif hasattr(model_with_tools, 'kwargs') and 'tools' in model_with_tools.kwargs:
+        tools_info = model_with_tools.kwargs.get('tools')
+        print(f"   工具在 kwargs 中: {len(tools_info) if tools_info else 0} 个工具")
+        if tools_info:
+            for i, tool_info in enumerate(tools_info[:2], 1):  # 只显示前2个
+                print(f"     工具 {i}: {tool_info}")
+    else:
+        print(f"   ⚠️  无法找到绑定的工具信息")
+        
+except Exception as e:
+    print(f"   ❌ 绑定失败: {e}")
+    print(f"   💡 这说明通义千问可能不支持标准的 tool calling")
+
+# 3. 测试模型是否能生成 tool_calls
+print(f"\n3. 测试模型是否能生成 tool_calls...")
+if model_with_tools:
+    try:
+        test_messages = [
+            {"role": "user", "content": "请使用 retrieve_context 工具搜索 'task decomposition'"}
+        ]
+        response = model_with_tools.invoke(test_messages)
+        print(f"   响应类型: {type(response)}")
+        
+        if hasattr(response, "tool_calls"):
+            print(f"   tool_calls 属性存在: {response.tool_calls}")
+            if response.tool_calls:
+                print(f"   ✅ 模型支持 tool calling！")
+                for i, tc in enumerate(response.tool_calls, 1):
+                    print(f"     工具调用 {i}: {tc}")
+            else:
+                print(f"   ⚠️  模型没有生成 tool_calls（可能不支持或需要特殊配置）")
+                if hasattr(response, "content"):
+                    print(f"   模型直接回答了: {str(response.content)[:100]}...")
+        else:
+            print(f"   ❌ 响应没有 tool_calls 属性")
+            print(f"   💡 通义千问可能不支持标准的 tool calling 格式")
+            if hasattr(response, "content"):
+                print(f"   模型响应: {str(response.content)[:100]}...")
+                
+    except Exception as e:
+        print(f"   ❌ 测试失败: {e}")
+
+print("\n" + "=" * 60)
+print("💡 关键发现：")
+print("   如果模型不支持 tool calling，create_agent 仍然会创建 agent，")
+print("   但 LLM 不会生成 tool_calls，而是直接回答。")
+print("   这就是为什么你只看到一步 'model' 的原因！")
+print("=" * 60 + "\n")
+
 # If desired, specify custom instructions
 prompt = (
     "You have access to a tool that retrieves context from a blog post. "
@@ -74,14 +144,57 @@ print("Agentic RAG 执行流程演示")
 print("=" * 60)
 print(f"\n用户问题: {query}\n")
 
+step_count = 0
 for step in agent.stream(
     {"messages": [{"role": "user", "content": query}]},
-    stream_mode="updates",  # 改为 "updates" 可以看到每一步的更新
+    stream_mode="updates",
 ):
+    step_count += 1
+    print(f"\n{'='*60}")
+    print(f"【Step {step_count}】")
+    print(f"{'='*60}")
+    
     # 打印每一步的节点名称和输出
-    for s, data in step.items():
-        print(f"step: {s}")
-        print(f"content: {data['messages'][-1].content_blocks}")
+    for node_name, node_data in step.items():
+        print(f"\n📍 节点: '{node_name}'")
+        
+        if "messages" in node_data:
+            messages = node_data["messages"]
+            last_msg = messages[-1]
+            
+            print(f"  消息类型: {type(last_msg).__name__}")
+            
+            # 检查是否有 tool_calls
+            if hasattr(last_msg, "tool_calls"):
+                tool_calls = last_msg.tool_calls
+                print(f"  tool_calls 属性: {tool_calls}")
+                if tool_calls:
+                    print(f"  🔧 LLM 决定调用工具！")
+                    for i, tc in enumerate(tool_calls, 1):
+                        print(f"    工具 {i}: {tc}")
+                else:
+                    print(f"  ⚠️  tool_calls 为空，LLM 没有调用工具")
+            else:
+                print(f"  ⚠️  消息没有 tool_calls 属性")
+            
+            # 检查是否是工具消息
+            if hasattr(last_msg, "name"):
+                print(f"  📚 这是工具消息: {last_msg.name}")
+            
+            # 显示消息内容
+            if hasattr(last_msg, "content"):
+                if hasattr(last_msg.content, "__iter__") and not isinstance(last_msg.content, str):
+                    # content_blocks 格式
+                    print(f"  内容块数量: {len(last_msg.content)}")
+                    for i, block in enumerate(last_msg.content):
+                        if isinstance(block, dict):
+                            print(f"    块 {i+1}: {block.get('type', 'unknown')} - {str(block.get('text', ''))[:100]}")
+                        else:
+                            print(f"    块 {i+1}: {type(block).__name__} - {str(block)[:100]}")
+                else:
+                    content_str = str(last_msg.content)
+                    print(f"  内容长度: {len(content_str)} 字符")
+                    print(f"  内容预览: {content_str[:200]}...")
         # print(f"\n[节点: {node_name}]")
         # if "messages" in node_output:
         #     last_msg = node_output["messages"][-1]
