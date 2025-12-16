@@ -67,8 +67,43 @@ prompt = (
 agent = create_agent(model, tools, system_prompt=prompt)
 
 query = "What is task decomposition?"
+
+# 使用 "updates" 模式可以看到每一步的详细执行过程
+print("=" * 60)
+print("Agentic RAG 执行流程演示")
+print("=" * 60)
+print(f"\n用户问题: {query}\n")
+
 for step in agent.stream(
     {"messages": [{"role": "user", "content": query}]},
-    stream_mode="values",
+    stream_mode="updates",  # 改为 "updates" 可以看到每一步的更新
 ):
-    step["messages"][-1].pretty_print()
+    # 打印每一步的节点名称和输出
+    for s, data in step.items():
+        print(f"step: {s}")
+        print(f"content: {data['messages'][-1].content_blocks}")
+        # print(f"\n[节点: {node_name}]")
+        # if "messages" in node_output:
+        #     last_msg = node_output["messages"][-1]
+        #     print(f"消息类型: {type(last_msg).__name__}")
+            
+        #     # 如果是 AI 消息且包含 tool_calls，说明 LLM 决定调用工具
+        #     if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
+        #         print("🔧 LLM 决定调用工具:")
+        #         for tool_call in last_msg.tool_calls:
+        #             print(f"  - 工具名称: {tool_call.get('name', 'N/A')}")
+        #             print(f"  - 工具参数: {tool_call.get('args', {})}")
+            
+        #     # 如果是 ToolMessage，说明工具执行完成
+        #     elif hasattr(last_msg, "name") and last_msg.name == "retrieve_context":
+        #         print("📚 工具执行完成，检索结果已返回给 LLM")
+        #         print(f"  检索结果长度: {len(str(last_msg.content))} 字符")
+            
+        #     # 如果是最终的 AI 回答
+        #     elif hasattr(last_msg, "content") and not hasattr(last_msg, "tool_calls"):
+        #         print("✅ LLM 生成最终回答:")
+        #         print(f"  回答: {last_msg.content[:200]}...")  # 只显示前200字符
+
+print("\n" + "=" * 60)
+print("执行完成！")
+print("=" * 60)
