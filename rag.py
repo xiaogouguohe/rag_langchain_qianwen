@@ -124,17 +124,27 @@ if model_with_tools:
 
 print("\n" + "=" * 60)
 print("💡 关键发现：")
-print("   如果模型不支持 tool calling，create_agent 仍然会创建 agent，")
-print("   但 LLM 不会生成 tool_calls，而是直接回答。")
-print("   这就是为什么你只看到一步 'model' 的原因！")
+print("   测试时模型支持 tool calling，但在 agent 中没有调用工具。")
+print("   解决方案：手动绑定工具后再传给 create_agent")
 print("=" * 60 + "\n")
 
+# 🔧 解决方案：手动绑定工具到模型
+print("🔧 手动绑定工具到模型...")
+model_with_tools = model.bind_tools(tools)
+print(f"   ✅ 工具已绑定到模型\n")
+
 # If desired, specify custom instructions
+# 使用更强制性的提示词
 prompt = (
-    "You have access to a tool that retrieves context from a blog post. "
-    "Use the tool to help answer user queries."
+    "You are a helpful assistant with access to a tool that retrieves context from a blog post. "
+    "IMPORTANT: You MUST use the retrieve_context tool to search the knowledge base before answering any questions. "
+    "Do NOT answer directly without using the tool first. "
+    "Always call retrieve_context with the user's query to get relevant information, then use that information to answer."
 )
-agent = create_agent(model, tools, system_prompt=prompt)
+
+# 使用已绑定工具的模型创建 agent
+agent = create_agent(model_with_tools, tools, system_prompt=prompt)
+print("✅ Agent 已创建（使用已绑定工具的模型）\n")
 
 query = "What is task decomposition?"
 
